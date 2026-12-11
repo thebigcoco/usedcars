@@ -13,7 +13,7 @@ UA = "Mozilla/5.0"
 
 # 新車牌價 (萬元)，來源：Yahoo汽車 https://autos.yahoo.com.tw/new-cars/model/m-benz-{a-class|c-class-sedan}-{年式}
 YAHOO = {
-    "A180":     {2019: 160, 2020: 164, 2021: 169, 2022: 172, 2023: 172, 2024: 183, 2025: 184, 2026: 165},
+    "A180":     {2017: 150, 2018: 153, 2019: 160, 2020: 164, 2021: 169, 2022: 172, 2023: 172, 2024: 183, 2025: 184, 2026: 165},
     "AMG A35":  {2020: 250, 2021: 257, 2022: 260, 2023: 260, 2024: 267, 2025: 243, 2026: 243},
     "AMG A45":  {2020: 326, 2021: 331, 2022: 334, 2023: 334, 2024: 348, 2025: 349, 2026: 349},
     "C180":     {2019: 201, 2020: 203, 2021: 206, 2022: 213, 2023: 217, 2024: 221, 2025: 224, 2026: 225},
@@ -111,7 +111,7 @@ def rows_from_select(cars):
         np, note = new_price(model, fy, fm)
         my = model_year(fy, fm)
         fam = model.replace("AMG ", "")[0]
-        gen = "W177" if fam == "A" else ("W206" if my >= 2022 else "W205")
+        gen = ("W177" if my >= 2019 else "W176") if fam == "A" else ("W206" if my >= 2022 else "W205")
         color = re.sub(r"\(.*?\)|色$", "", d["車色"]).split("-")[-1] or "—"
         rows.append(dict(id=x["id"], url=SITE + f"detail.aspx?id={x['id']}", model=model, family=fam,
                          gen=gen, kit=d["引擎動能型式"] or "—", color_cat=color,
@@ -127,10 +127,10 @@ CFG = dict(
     cert="Select", cert_re=re.compile(r"原廠認證|原廠精選|Benz Select|賓士認證|精選中古", re.I),
     families=[("A", "A-Class"), ("C", "C-Class Sedan")], model_order=MODEL_ORDER, storage_key="benz1",
     family_of=lambda g: g.replace("AMG ", "")[0], market_new=market_new,
-    buy_advice=("<li><b>結論（2026-11 資料）：A-Class 買 3~5 年、C-Class 買約 2 年的車最划算。</b>新車開 3 年要虧掉買價約 34~37%；A-Class 3~4 年車開 3 年約虧 19~21%，C-Class 2 年車約虧 16%。</li>"
-                "<li><b>A-Class</b>：同一代 W177 賣到現在，折價曲線平順，3~5 年車都在 19~21%。</li>"
-                "<li><b>C-Class</b>：2021 → 2022 年 W205 換代成 W206，3~4 年以上的車容易碰上換代後的價格斷層（開 3 年虧 32~45%），所以 2 年車最划算。</li>"
-                "<li><b>加上認證車</b>：Mercedes-Benz Select 認證車平均比同里程行情貴約 8~12%，會吃掉買 2~3 年車省下的折價；除非很在意原廠認證保固，否則同車齡的一般市場車較划算。</li>"),
+    buy_advice=("<li><b>結論（2026-12 資料）：A-Class 買 3~4 年、C-Class 買約 2 年的車最划算。</b>新車開 3 年要虧掉買價約 34~37%；A-Class 3~4 年車開 3 年約虧 21~22%，C-Class 2 年車約虧 16%。</li>"
+                "<li><b>A-Class</b>：W177（2019 年式起）折價曲線平順，2~4 年車開 3 年約虧 21~25%；5 年以上開始升到 27~36%。</li>"
+                "<li><b>C-Class</b>：2021 → 2022 年 W205 換代成 W206，3 年以上的車容易碰上換代後的價格斷層（開 3 年虧 32~43%），所以 2 年車最划算。</li>"
+                "<li><b>加上認證車</b>：Mercedes-Benz Select 認證車比同里程行情貴約 5~6%（中位數），2023 年以後的車平均貴約 13%（AMG C63、A35 特別貴）；2022 年以前的車只貴約 2%。想要原廠認證保固，3~5 年的 C-Class Select 車（多貴 0~8%）較划算。</li>"),
     trend_note="市場車以出廠年同年式牌價估算（A180 2020~2023 以運動版計），AMG 車款與一般車型合併計算折價%。",
     kit_label="動力", info_label="世代・經銷商",
     market_note='擷取 <a href="https://auto.8891.com.tw/mercedes-benz/c" target="_blank">8891中古車</a> 賓士 A、C 系列全部在售刊登（%%N_ITEMS%% 筆），只取「A-Class」（掀背）與「C-Class Sedan」，依車型（A180 / AMG A35 / C200 / AMG C43…）分組，再',

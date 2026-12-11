@@ -10,7 +10,7 @@ Row fields each brand script must supply:
 """
 import datetime, html, json, re, time, urllib.request
 
-TODAY = datetime.date(2026, 11, 17)
+TODAY = datetime.date.today()
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36"
 PUSH = re.compile(r'self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)')
 
@@ -253,7 +253,7 @@ def tone(v):
     return "hi" if v >= 5 else "lo" if v <= -5 else ""
 
 
-def render(rows, mkt, n_items, cfg, trend=None):
+def render(rows, mkt, n_items, cfg, trend=None, diff=None):
     C = cfg["cert"]
     trend_chart, trend_table = render_trend(trend, cfg) if trend else ("", "")
     hold_table = render_hold(trend, cfg) if trend else ""
@@ -275,7 +275,7 @@ def render(rows, mkt, n_items, cfg, trend=None):
         vm = (bp / s["med"] - 1) * 100 if s else None
         vc = avg(r["vs_comp"] for r in g); dc = avg(r["diff_comp"] for r in g)
         cmp_rows += (f'<tr><td>{esc(k[0])}</td><td>{k[1]}</td><td>{esc(g[0]["gen"])}</td>'
-                     f'<td class="n bp">{len(g)}</td><td class="n bp">{f(bp)}</td><td class="n bp">{kmw(bk)}</td>'
+                     f'<td class="n bp">{len(g)}{f"<span class=new>+{nn} New!</span>" if (nn := sum(1 for r in g if r.get("is_new"))) else ""}</td><td class="n bp">{f(bp)}</td><td class="n bp">{kmw(bk)}</td>'
                      f'<td class="n">{s["n"] if s else 0}</td><td class="n">{f(s["med"]) if s else "—"}</td>'
                      f'<td class="n">{(f(s["p25"]) + " ~ " + f(s["p75"])) if s else "—"}</td><td class="n">{kmw(s["km_med"]) if s else "—"}</td>'
                      f'<td class="n {tone(vm)}">{pct(vm)}</td><td class="n {tone(vc)}">{sgn(dc)}</td><td class="n {tone(vc)}"><b>{pct(vc)}</b></td></tr>')
@@ -299,8 +299,8 @@ def render(rows, mkt, n_items, cfg, trend=None):
         else:
             dist += f'<text x="{LW+4}" y="{cy+4}">8891 無同年份樣本</text>'
         for r in groups[k]:
-            dist += (f'<circle cx="{X(r["price"]):.1f}" cy="{cy}" r="4.5" class="{dot(r)}">'
-                     f'<title>{C} {esc(r["model"])} {r["fac"]} {esc(r["kit"])}｜{r["price"]}萬｜{r["km"]:,} km｜vs 同年中位數 {pct(r["vs_mkt"])}｜vs 同里程行情 {pct(r["vs_comp"])}</title></circle>')
+            dist += (f'<circle cx="{X(r["price"]):.1f}" cy="{cy}" r="4.5" class="{dot(r)}{" nw" if r.get("is_new") else ""}">'
+                     f'<title>{"New! " if r.get("is_new") else ""}{f"調價（原 {f(r['prev_price'])}萬） " if r.get("prev_price") not in (None, r["price"]) else ""}{C} {esc(r["model"])} {r["fac"]} {esc(r["kit"])}｜{r["price"]}萬｜{r["km"]:,} km｜vs 同年中位數 {pct(r["vs_mkt"])}｜vs 同里程行情 {pct(r["vs_comp"])}</title></circle>')
     DH = 24 + len(keys) * RH + 24
     grid = "".join(f'<line x1="{X(v):.1f}" x2="{X(v):.1f}" y1="16" y2="{DH-20}" class="g"/><text x="{X(v):.1f}" y="{DH-6}" text-anchor="middle">{v}萬</text>'
                    for v in range(0, int(xmax) + 1, step))
@@ -328,8 +328,8 @@ def render(rows, mkt, n_items, cfg, trend=None):
             for p, km in s["pts"]:
                 body += f'<circle cx="{px(km):.1f}" cy="{py(p):.1f}" r="3" class="mk"><title>市場 {p}萬｜{km:,.0f} km</title></circle>'
         for r in g:
-            body += (f'<circle cx="{px(r["km"]):.1f}" cy="{py(r["price"]):.1f}" r="4.5" class="{dot(r)}">'
-                     f'<title>{C} {r["fac"]} {esc(r["kit"])}｜{r["price"]}萬｜{r["km"]:,} km｜同里程行情 {f(r["comp_price"])}萬（{pct(r["vs_comp"])}）</title></circle>')
+            body += (f'<circle cx="{px(r["km"]):.1f}" cy="{py(r["price"]):.1f}" r="4.5" class="{dot(r)}{" nw" if r.get("is_new") else ""}">'
+                     f'<title>{"New! " if r.get("is_new") else ""}{f"調價（原 {f(r['prev_price'])}萬） " if r.get("prev_price") not in (None, r["price"]) else ""}{C} {r["fac"]} {esc(r["kit"])}｜{r["price"]}萬｜{r["km"]:,} km｜同里程行情 {f(r["comp_price"])}萬（{pct(r["vs_comp"])}）</title></circle>')
         vc = avg(r["vs_comp"] for r in g)
         pan += (f'<div class="pan"><div class="pt"><b>{esc(k[0])} {k[1]}</b><span class="mut">{C} {len(g)}・市場 {s["n"] if s else 0}</span>'
                 f'<span class="tag {tone(vc)}">{pct(vc)}</span></div><svg viewBox="0 0 {PW} {PH}" width="100%">{body}</svg></div>')
@@ -355,15 +355,23 @@ def render(rows, mkt, n_items, cfg, trend=None):
                      f'<td class="n">{f(avg(r["age"] for r in g))}</td></tr>')
 
     # detail table
+    NEW = '<span class="new">New!</span>'
     det = ""
     dv = lambda v: "" if v is None else v
     for r in rows:
         c = r["comp"]
         ctitle = f'取市場同年份里程最接近的 {c["n"]} 台（{kmw(c["km_lo"])}~{kmw(c["km_hi"])}公里）之中位數' if c else "市場樣本不足（少於 3 台）"
-        det += (f'<tr data-fam="{esc(r["family"])}"><td><a href="{esc(r["url"])}" target="_blank">{esc(r["model"])}</a></td>'
+        pp = r.get("prev_price"); chg = pp is not None and pp != r["price"]
+        if chg:
+            d = r["price"] - pp
+            pc = (f'<td class="n bp" data-v="{r["price"]}" title="上次（{diff["prev_date"]}）{f(pp)} 萬 → 現在 {f(r["price"])} 萬">'
+                  f'<b>{f(r["price"])}</b><div class="pchg {"lo" if d < 0 else "hi"}">{"↓" if d < 0 else "↑"}{abs(d):,.1f}<span class="mut">（原 {f(pp)}）</span></div></td>')
+        else:
+            pc = f'<td class="n bp" data-v="{r["price"]}"><b>{f(r["price"])}</b></td>'
+        det += (f'<tr data-fam="{esc(r["family"])}" data-new="{1 if r.get("is_new") else ""}" data-chg="{1 if chg else ""}"><td data-v="{esc(r["model"])}"><a href="{esc(r["url"])}" target="_blank">{esc(r["model"])}</a>{NEW if r.get("is_new") else ""}</td>'
                 f'<td data-v="{r["year"]}">{r["fac"]}</td><td>{esc(r["kit"])}</td><td>{esc(r["color_cat"])}</td>'
                 f'<td class="n" data-v="{r["km"]}">{r["km"]:,}</td>'
-                f'<td class="n bp" data-v="{r["price"]}"><b>{f(r["price"])}</b></td>'
+                f'{pc}'
                 f'<td class="n" data-v="{dv(r["mkt_med"])}">{f(r["mkt_med"])}</td>'
                 f'<td class="n {tone(r["vs_mkt"])}" data-v="{dv(r["vs_mkt"])}">{pct(r["vs_mkt"])}</td>'
                 f'<td class="n" data-v="{dv(r["comp_price"])}" title="{esc(ctitle)}">{f(r["comp_price"])}</td>'
@@ -395,11 +403,21 @@ def render(rows, mkt, n_items, cfg, trend=None):
     vars_d = "".join(f"--f{i}:{pal_d[i]};" for i in range(len(cfg["families"])))
     legend = "".join(f'<span style="background:var(--f{i})"></span>{esc(lbl)}' for i, (_, lbl) in enumerate(cfg["families"]))
     buttons = '<button class="on" data-f="">全部</button>' + "".join(f'<button data-f="{esc(k)}">{esc(lbl)}</button>' for k, lbl in cfg["families"])
+    if diff and diff["n_new"]:
+        buttons += f'<button data-f="__new">只看 New!（{diff["n_new"]}）</button>'
+    if diff and diff["n_price"]:
+        buttons += f'<button data-f="__chg">只看調價（{diff["n_price"]}）</button>'
 
     trend_css = "".join(f'svg .ln{i}{{fill:none;stroke:var(--f{i});stroke-width:2.5}}svg .cd{i}{{fill:var(--card);stroke:var(--f{i});stroke-width:2.5}}'
                         for i in range(len(cfg["families"])))
     trend_legend = "".join(f'<span style="background:var(--f{i})"></span>{esc(lbl)}' for i, (_, lbl) in enumerate(cfg["families"]))
+    if diff:
+        chg = (f'<div class="chg"><span class="new">New!</span> 與上次更新（{diff["prev_date"]}）比較：新上架 <b>{diff["n_new"]}</b> 台、'
+               f'已下架 <b>{diff["n_gone"]}</b> 台、調價 <b>{diff["n_price"]}</b> 台（降價 {diff["n_down"]}、漲價 {diff["n_up"]}）。新上架的車在明細表標示 New!、圖上以外框圈起；調價的車在售價下方標示 ↓／↑ 金額與原價。</div>')
+    else:
+        chg = ""
     rep = {
+        "CHANGES": chg,
         "TREND_TABLE": trend_table, "TREND_CHART": trend_chart, "TREND_CSS": trend_css, "TREND_LEGEND": trend_legend,
         "TREND_NOTE": cfg.get("trend_note", ""), "HOLD_TABLE": hold_table, "BUY_ADVICE": cfg.get("buy_advice", ""),
         "HOLD_YEARS": str(HOLD_YEARS), "MIN_N": str(MIN_N),
@@ -420,15 +438,39 @@ def render(rows, mkt, n_items, cfg, trend=None):
     return out
 
 
+def compare_previous(rows, out_html, out_json):
+    """Mark rows not present in the previous data file as is_new; return change summary (or None)."""
+    try:
+        prev = {str(r["id"]): r for r in json.load(open(out_json, encoding="utf-8"))}
+    except (OSError, ValueError):
+        return None
+    try:
+        m = re.search(r"擷取日 (\d{4}-\d{2}-\d{2})", open(out_html, encoding="utf-8").read())
+        prev_date = m.group(1) if m else "上次"
+    except OSError:
+        prev_date = "上次"
+    cur = {str(r["id"]) for r in rows}
+    n_price = n_down = 0
+    for r in rows:
+        p = prev.get(str(r["id"]))
+        r["is_new"] = p is None
+        r["prev_price"] = p["price"] if p else None
+        n_price += bool(p and p["price"] != r["price"])
+        n_down += bool(p and r["price"] < p["price"])
+    return dict(prev_date=prev_date, n_new=sum(r["is_new"] for r in rows), n_gone=len(set(prev) - cur), n_price=n_price,
+                n_down=n_down, n_up=n_price - n_down)
+
+
 def make_report(rows, items, group_of, cfg, out_html, out_json):
+    diff = compare_previous(rows, out_html, out_json)
     groups = parse_market(items, group_of, cfg["cert_re"])
     mkt = market_stats(groups)
     rows = enrich(rows, mkt)
     trend = depreciation_trend(rows, groups, cfg)
-    open(out_html, "w", encoding="utf-8").write(render(rows, mkt, len(items), cfg, trend))
+    open(out_html, "w", encoding="utf-8").write(render(rows, mkt, len(items), cfg, trend, diff))
     json.dump([{k: (str(v) if isinstance(v, datetime.date) else v) for k, v in r.items()} for r in rows],
               open(out_json, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    print(len(rows), "rows ->", out_html)
+    print(len(rows), "rows ->", out_html, diff)
     return rows, mkt
 
 
@@ -463,11 +505,16 @@ svg .wh{stroke:var(--mut);stroke-width:2}svg .bx{fill:var(--box);stroke:var(--mu
 .filters{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.sortctl{margin-left:auto}
 .filters button{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:4px 12px;border-radius:16px;cursor:pointer}
 .filters button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.new{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;background:#f04438;color:#fff;font-size:11px;font-weight:700;line-height:16px;vertical-align:1px}
+.chg{margin-top:12px;padding:8px 12px;border:1px solid var(--line);border-left:4px solid #f04438;border-radius:8px;background:var(--card)}.chg .new{margin:0 6px 0 0}
+.pchg{font-size:11px;font-weight:600;line-height:1.2}.pchg.lo{color:var(--lo)}.pchg.hi{color:var(--hi)}.pchg .mut{font-weight:400}
+svg circle.nw{stroke:#f04438;stroke-width:2.5}
 .sortctl select{border:1px solid var(--line);background:var(--card);color:var(--fg);padding:4px 8px;border-radius:6px;margin-left:4px}
 </style></head><body><main>
 <h1>%%H1%%</h1>
 <div class="mut">%%SUB%%｜擷取日 %%TODAY%%｜金額單位：萬元</div>
 
+%%CHANGES%%
 <div class="kpi">
 <div><span class="mut">%%C%% 認證車在售</span><b>%%N_CERT%% 台</b><span class="mut">對比市場刊登 %%N_MKT%% 台</span></div>
 <div><span class="mut">%%C%% vs 同里程市場行情（中位數）</span><b>%%MED_VC%%</b><span class="mut">同年份、里程最接近的市場車</span></div>
@@ -556,5 +603,5 @@ let vis={dep:true,info:true};try{Object.assign(vis,JSON.parse(localStorage.getIt
 document.querySelectorAll('.views input').forEach(cb=>{const g=cb.dataset.g;cb.checked=!!vis[g];det.classList.toggle('h-'+g,!cb.checked);
 cb.onchange=()=>{vis[g]=cb.checked;det.classList.toggle('h-'+g,!cb.checked);try{localStorage.setItem(KEY+'Cols',JSON.stringify(vis))}catch(e){}}});
 document.querySelectorAll('.filters button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
-[...tb.rows].forEach(r=>r.style.display=!b.dataset.f||r.dataset.fam===b.dataset.f?'':'none')});
+[...tb.rows].forEach(r=>r.style.display=!b.dataset.f||r.dataset.fam===b.dataset.f||(b.dataset.f==='__new'&&r.dataset.new)||(b.dataset.f==='__chg'&&r.dataset.chg)?'':'none')});
 </script></body></html>"""
